@@ -5,6 +5,14 @@ import { Calendar, User, ArrowLeft, Tag } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
+import {
+    DEFAULT_OG_IMAGE,
+    DEFAULT_OG_IMAGE_HEIGHT,
+    DEFAULT_OG_IMAGE_WIDTH,
+    SITE_NAME,
+    SITE_URL,
+    toAbsoluteUrl,
+} from "@/lib/seo";
 
 export const revalidate = 0;
 
@@ -40,15 +48,47 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
     if (!post) return { title: "Post não encontrado" };
 
+    const plainText = (post.content || "")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    const description = (post.excerpt || plainText.substring(0, 160)).trim();
+    const canonicalSlug = encodeURIComponent((post.slug || String(post.id)).trim());
+    const canonicalUrl = `${SITE_URL}/blog/${canonicalSlug}`;
+    const hasCustomImage = Boolean(post.image_url && post.image_url.trim());
+    const ogImage = hasCustomImage
+        ? {
+              url: toAbsoluteUrl(post.image_url),
+              width: DEFAULT_OG_IMAGE_WIDTH,
+              height: DEFAULT_OG_IMAGE_HEIGHT,
+              alt: post.title,
+          }
+        : {
+              ...DEFAULT_OG_IMAGE,
+              alt: post.title,
+          };
+
     return {
         title: post.title,
-        description: post.excerpt || post.content?.substring(0, 160).replace(/<[^>]*>/g, ""),
+        description,
+        alternates: {
+            canonical: canonicalUrl,
+        },
         openGraph: {
             title: post.title,
-            description: post.excerpt || post.content?.substring(0, 160).replace(/<[^>]*>/g, ""),
-            images: [post.image_url || ""],
+            description,
+            url: canonicalUrl,
+            siteName: SITE_NAME,
+            locale: "pt_BR",
+            images: [ogImage],
             type: "article",
             publishedTime: post.date || post.created_at,
+        },
+        twitter: {
+            card: "summary_large_image",
+            title: post.title,
+            description,
+            images: [ogImage.url],
         },
     };
 }

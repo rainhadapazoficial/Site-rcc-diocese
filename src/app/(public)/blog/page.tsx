@@ -1,11 +1,13 @@
 import { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { BlogListClient } from "./BlogListClient";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
     title: "Blog e Notícias | RCC Mato Grosso",
     description: "Acompanhe as últimas notícias, formações e eventos da Renovação Carismática Católica no Mato Grosso.",
-};
+    path: "/blog",
+});
 
 export const revalidate = 0;
 

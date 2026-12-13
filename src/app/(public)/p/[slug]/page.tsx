@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import parse from "html-react-parser";
 import { sanitizeHtml } from "@/lib/sanitize";
 import { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo";
 
 export const revalidate = 60; // Revalidate every minute
 
@@ -24,15 +25,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
     if (!page) return { title: "Página não encontrada" };
 
-    return {
+    return buildPageMetadata({
         title: page.title,
         description: `Saiba mais sobre ${page.title} na RCC Diocese de Sinop, Mato Grosso.`,
-        openGraph: {
-            title: page.title,
-            description: `Saiba mais sobre ${page.title} na RCC Diocese de Sinop.`,
-            type: "website",
-        },
-    };
+        path: `/p/${slug}`,
+    });
 }
 
 export default async function CustomDynamicPage({ params }: { params: Promise<{ slug: string }> }) {

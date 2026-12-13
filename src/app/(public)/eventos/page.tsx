@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Calendar as CalendarIcon, MapPin, Clock, ArrowRight, ExternalLink } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import FestaCountdown from "@/components/public/festa-countdown";
+import { buildPageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildPageMetadata({
     title: "Agenda de Eventos | Igreja Católica Sinop MT",
     description: "Confira o calendário diocesano, retiros e encontros da RCC em Sinop e região do Mato Grosso.",
-};
+    path: "/eventos",
+});
 
 export const revalidate = 0;
 

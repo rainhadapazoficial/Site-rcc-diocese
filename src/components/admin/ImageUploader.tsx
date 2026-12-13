@@ -15,13 +15,89 @@ import {
     Upload,
 } from "lucide-react";
 import {
+    FEATURED_POST_ASPECT_TOLERANCE,
     StorageFolder,
     validateExternalImageUrl,
+    validateImageDimensions,
 } from "@/lib/upload-validation";
 import {
     deleteAdminStorageImage,
     uploadAdminImage,
 } from "@/lib/storage-client";
+
+async function loadImageFromFile(file: File): Promise<{ img: HTMLImageElement; objectUrl: string }> {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const image = new window.Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("Não foi possível carregar a imagem selecionada."));
+            image.src = objectUrl;
+        });
+        return { img, objectUrl };
+    } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        throw err;
+    }
+}
+
+async function centerCropFileToAspect(
+    file: File,
+    img: HTMLImageElement,
+    targetRatio: number,
+    minWidth = 0,
+    minHeight = 0
+): Promise<{ file: File; width: number; height: number }> {
+    const srcW = img.naturalWidth;
+    const srcH = img.naturalHeight;
+    const srcRatio = srcW / srcH;
+
+    let cropW = srcW;
+    let cropH = srcH;
+
+    if (srcRatio > targetRatio) {
+        cropH = srcH;
+        cropW = Math.round(srcH * targetRatio);
+    } else {
+        cropW = srcW;
+        cropH = Math.round(srcW / targetRatio);
+    }
+
+    cropW = Math.min(srcW, Math.max(cropW, minWidth));
+    cropH = Math.min(srcH, Math.max(cropH, minHeight));
+
+    const sx = Math.max(0, Math.floor((srcW - cropW) / 2));
+    const sy = Math.max(0, Math.floor((srcH - cropH) / 2));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = cropW;
+    canvas.height = cropH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+        throw new Error("Não foi possível processar o recorte da imagem no navegador.");
+    }
+
+    ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, cropW, cropH);
+
+    const outputMime =
+        file.type === "image/png" || file.type === "image/webp" ? file.type : "image/jpeg";
+    const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, outputMime, 0.92)
+    );
+
+    if (!blob) {
+        throw new Error("Falha ao gerar imagem recortada.");
+    }
+
+    const ext = outputMime === "image/png" ? "png" : outputMime === "image/webp" ? "webp" : "jpg";
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "imagem";
+    const croppedFile = new File([blob], `${baseName}.${ext}`, {
+        type: outputMime,
+        lastModified: Date.now(),
+    });
+
+    return { file: croppedFile, width: cropW, height: cropH };
+}
 
 export interface ImageUploaderProps {
     /** Controlled value */
@@ -46,6 +122,16 @@ export interface ImageUploaderProps {
     compact?: boolean;
     /** Preview aspect style */
     aspectRatio?: "video" | "square" | "banner" | "avatar";
+    /** Optional minimum width in pixels */
+    minWidth?: number;
+    /** Optional minimum height in pixels */
+    minHeight?: number;
+    /** Optional required width/height aspect ratio (e.g. 1200 / 630) */
+    targetAspectRatio?: number;
+    /** Tolerance when validating targetAspectRatio */
+    aspectTolerance?: number;
+    /** Automatically center-crop high-res images to targetAspectRatio before uploading */
+    autoCropToAspect?: boolean;
     /** Optional CSS class for outer container */
     className?: string;
 }
@@ -62,6 +148,11 @@ export function ImageUploader({
     required = false,
     compact = false,
     aspectRatio = "video",
+    minWidth,
+    minHeight,
+    targetAspectRatio,
+    aspectTolerance = FEATURED_POST_ASPECT_TOLERANCE,
+    autoCropToAspect = false,
     className = "",
 }: ImageUploaderProps) {
     const isControlled = value !== undefined;
@@ -115,7 +206,78 @@ export function ImageUploader({
         setIsUploading(true);
 
         try {
-            const uploadedUrl = await uploadAdminImage(file, folder);
+            let fileToUpload = file;
+            let croppedNotice: string | null = null;
+            const hasDimensionConstraints = Boolean(minWidth || minHeight || targetAspectRatio);
+
+            if (hasDimensionConstraints) {
+                const { img, objectUrl } = await loadImageFromFile(file);
+                try {
+                    const width = img.naturalWidth;
+                    const height = img.naturalHeight;
+
+                    // 1. Strictly enforce minimum resolution first (never upscale small images)
+                    const minCheck = validateImageDimensions(width, height, {
+                        minWidth,
+                        minHeight,
+                        aspectRatio: autoCropToAspect ? undefined : targetAspectRatio,
+                        aspectTolerance,
+                    });
+
+                    if (!minCheck.valid) {
+                        throw new Error(minCheck.error);
+                    }
+
+                    // 2. Enforce or auto-crop to required aspect ratio (e.g. 1.91:1)
+                    if (targetAspectRatio) {
+                        const ratioCheck = validateImageDimensions(width, height, {
+                            minWidth,
+                            minHeight,
+                            aspectRatio: targetAspectRatio,
+                            aspectTolerance,
+                        });
+
+                        if (!ratioCheck.valid) {
+                            if (!autoCropToAspect) {
+                                throw new Error(ratioCheck.error);
+                            }
+                            const cropped = await centerCropFileToAspect(
+                                file,
+                                img,
+                                targetAspectRatio,
+                                minWidth,
+                                minHeight
+                            );
+                            const postCropCheck = validateImageDimensions(cropped.width, cropped.height, {
+                                minWidth,
+                                minHeight,
+                                aspectRatio: targetAspectRatio,
+                                aspectTolerance,
+                            });
+                            if (!postCropCheck.valid) {
+                                throw new Error(postCropCheck.error);
+                            }
+                            fileToUpload = cropped.file;
+                            croppedNotice = `Imagem ajustada para 1,91:1 (${cropped.width}×${cropped.height} px) e enviada com sucesso!`;
+                        }
+                    }
+                } finally {
+                    URL.revokeObjectURL(objectUrl);
+                }
+            }
+
+            const uploadedUrl = await uploadAdminImage(
+                fileToUpload,
+                folder,
+                hasDimensionConstraints
+                    ? {
+                          minWidth,
+                          minHeight,
+                          aspectRatio: targetAspectRatio,
+                          aspectTolerance,
+                      }
+                    : undefined
+            );
 
             // If we already uploaded a temporary file in this same session, clean it up safely
             if (sessionUploadedUrl && sessionUploadedUrl !== uploadedUrl) {
@@ -124,8 +286,8 @@ export function ImageUploader({
 
             setSessionUploadedUrl(uploadedUrl);
             commitUrl(uploadedUrl);
-            setSuccessMessage("Imagem enviada com sucesso para o Supabase Storage!");
-            setTimeout(() => setSuccessMessage(null), 4000);
+            setSuccessMessage(croppedNotice || "Imagem enviada com sucesso para o Supabase Storage!");
+            setTimeout(() => setSuccessMessage(null), 5000);
         } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : "Erro ao fazer upload da imagem.";
             setErrorMessage(msg);
@@ -354,6 +516,23 @@ export function ImageUploader({
                                 className={`w-full h-full ${
                                     aspectRatio === "square" ? "object-contain p-2" : "object-cover"
                                 }`}
+                                onLoad={(e) => {
+                                    if (mode === "link" && (minWidth || minHeight || targetAspectRatio)) {
+                                        const check = validateImageDimensions(
+                                            e.currentTarget.naturalWidth,
+                                            e.currentTarget.naturalHeight,
+                                            {
+                                                minWidth,
+                                                minHeight,
+                                                aspectRatio: targetAspectRatio,
+                                                aspectTolerance,
+                                            }
+                                        );
+                                        if (!check.valid) {
+                                            setErrorMessage(check.error || "Dimensões da imagem fora do padrão.");
+                                        }
+                                    }
+                                }}
                                 onError={() => setPreviewError(true)}
                             />
                         ) : (

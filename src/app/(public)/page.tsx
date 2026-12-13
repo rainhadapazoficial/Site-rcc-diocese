@@ -1,8 +1,43 @@
+import { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, Heart, Users, Calendar, Newspaper, Radio, Clock, MapPin, Mic2, Baby, Flame, ShieldCheck, BookOpen, Music, Share2, Scale, HandHelping, GraduationCap } from "lucide-react";
 import { HeroCarousel } from "@/components/public/HeroCarousel";
+import {
+    DEFAULT_DESCRIPTION,
+    DEFAULT_OG_IMAGE,
+    SITE_NAME,
+    SITE_URL,
+} from "@/lib/seo";
+
+export const metadata: Metadata = {
+    title: {
+        absolute: SITE_NAME,
+    },
+    description: DEFAULT_DESCRIPTION,
+    alternates: {
+        canonical: SITE_URL,
+        types: {
+            "application/rss+xml": `${SITE_URL}/rss.xml`,
+        },
+    },
+    openGraph: {
+        title: SITE_NAME,
+        description: "Um encontro de amor com o Espírito Santo na Diocese de Sinop.",
+        url: SITE_URL,
+        siteName: SITE_NAME,
+        locale: "pt_BR",
+        type: "website",
+        images: [DEFAULT_OG_IMAGE],
+    },
+    twitter: {
+        card: "summary_large_image",
+        title: SITE_NAME,
+        description: "Um encontro de amor com o Espírito Santo na Diocese de Sinop.",
+        images: [DEFAULT_OG_IMAGE.url],
+    },
+};
 
 export const revalidate = 0;
 

@@ -54,6 +54,190 @@ export const ALLOWED_IMAGE_EXTENSIONS = new Set([
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+export const FEATURED_POST_MIN_WIDTH = 1200;
+export const FEATURED_POST_MIN_HEIGHT = 630;
+export const FEATURED_POST_ASPECT_RATIO = FEATURED_POST_MIN_WIDTH / FEATURED_POST_MIN_HEIGHT; // ~1.9048 (1.91:1)
+export const FEATURED_POST_ASPECT_TOLERANCE = 0.06;
+
+export interface ImageDimensionRules {
+    minWidth?: number;
+    minHeight?: number;
+    aspectRatio?: number;
+    aspectTolerance?: number;
+}
+
+export interface ImageDimensionValidationResult {
+    valid: boolean;
+    width: number;
+    height: number;
+    ratio: number;
+    error?: string;
+}
+
+export function validateImageDimensions(
+    width: number,
+    height: number,
+    rules: ImageDimensionRules
+): ImageDimensionValidationResult {
+    const ratio = height > 0 ? width / height : 0;
+
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        return {
+            valid: false,
+            width,
+            height,
+            ratio,
+            error: "Não foi possível ler as dimensões da imagem enviada.",
+        };
+    }
+
+    const minW = rules.minWidth ?? 0;
+    const minH = rules.minHeight ?? 0;
+
+    if ((minW > 0 && width < minW) || (minH > 0 && height < minH)) {
+        const ratioLabel = rules.aspectRatio
+            ? Math.abs(rules.aspectRatio - FEATURED_POST_ASPECT_RATIO) < 0.01
+                ? " (proporção 1,91:1)"
+                : ` (proporção ${rules.aspectRatio.toFixed(2).replace(".", ",")}:1)`
+            : "";
+        return {
+            valid: false,
+            width,
+            height,
+            ratio,
+            error: `A imagem deve ter no mínimo ${minW}×${minH} px${ratioLabel}. Imagem enviada: ${width}×${height} px.`,
+        };
+    }
+
+    if (rules.aspectRatio && rules.aspectRatio > 0) {
+        const tolerance = rules.aspectTolerance ?? FEATURED_POST_ASPECT_TOLERANCE;
+        if (Math.abs(ratio - rules.aspectRatio) > tolerance) {
+            return {
+                valid: false,
+                width,
+                height,
+                ratio,
+                error: `A proporção da imagem deve ser 1,91:1 (ex.: ${minW || FEATURED_POST_MIN_WIDTH}×${minH || FEATURED_POST_MIN_HEIGHT} px). Imagem enviada: ${width}×${height} px (${ratio.toFixed(2).replace(".", ",")}:1).`,
+            };
+        }
+    }
+
+    return { valid: true, width, height, ratio };
+}
+
+function readUint16BE(bytes: Uint8Array, offset: number): number {
+    return (bytes[offset] << 8) | bytes[offset + 1];
+}
+
+function readUint16LE(bytes: Uint8Array, offset: number): number {
+    return bytes[offset] | (bytes[offset + 1] << 8);
+}
+
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+    return (
+        ((bytes[offset] << 24) |
+            (bytes[offset + 1] << 16) |
+            (bytes[offset + 2] << 8) |
+            bytes[offset + 3]) >>>
+        0
+    );
+}
+
+/**
+ * Extracts pixel width and height directly from PNG, JPEG, WebP, or GIF binary headers.
+ */
+export function extractImageDimensionsFromBytes(
+    bytes: Uint8Array,
+    mime: "image/jpeg" | "image/png" | "image/webp" | "image/gif"
+): { width: number; height: number } | null {
+    if (!bytes || bytes.length < 16) return null;
+
+    if (mime === "image/png") {
+        if (bytes.length < 24) return null;
+        return {
+            width: readUint32BE(bytes, 16),
+            height: readUint32BE(bytes, 20),
+        };
+    }
+
+    if (mime === "image/gif") {
+        if (bytes.length < 10) return null;
+        return {
+            width: readUint16LE(bytes, 6),
+            height: readUint16LE(bytes, 8),
+        };
+    }
+
+    if (mime === "image/webp") {
+        if (bytes.length < 30) return null;
+        const chunk = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+        if (chunk === "VP8 " && bytes[23] === 0x9d && bytes[24] === 0x01 && bytes[25] === 0x2a) {
+            return {
+                width: readUint16LE(bytes, 26) & 0x3fff,
+                height: readUint16LE(bytes, 28) & 0x3fff,
+            };
+        }
+        if (chunk === "VP8L" && bytes[20] === 0x2f) {
+            const b0 = bytes[21];
+            const b1 = bytes[22];
+            const b2 = bytes[23];
+            const b3 = bytes[24];
+            const width = 1 + (((b1 & 0x3f) << 8) | b0);
+            const height = 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6));
+            return { width, height };
+        }
+        if (chunk === "VP8X") {
+            const width = 1 + (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16));
+            const height = 1 + (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16));
+            return { width, height };
+        }
+        return null;
+    }
+
+    if (mime === "image/jpeg") {
+        let offset = 2;
+        while (offset + 4 < bytes.length) {
+            if (bytes[offset] !== 0xff) {
+                offset += 1;
+                continue;
+            }
+            while (offset < bytes.length && bytes[offset] === 0xff) {
+                offset += 1;
+            }
+            if (offset >= bytes.length) break;
+
+            const marker = bytes[offset];
+            offset += 1;
+
+            // Standalone markers without length
+            if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+                continue;
+            }
+
+            if (offset + 2 > bytes.length) break;
+            const segmentLength = readUint16BE(bytes, offset);
+            if (segmentLength < 2 || offset + segmentLength > bytes.length) break;
+
+            const isSofMarker =
+                (marker >= 0xc0 && marker <= 0xc3) ||
+                (marker >= 0xc5 && marker <= 0xc7) ||
+                (marker >= 0xc9 && marker <= 0xcb) ||
+                (marker >= 0xcd && marker <= 0xcf);
+
+            if (isSofMarker && offset + 7 < bytes.length) {
+                const height = readUint16BE(bytes, offset + 3);
+                const width = readUint16BE(bytes, offset + 5);
+                return { width, height };
+            }
+
+            offset += segmentLength;
+        }
+        return null;
+    }
+
+    return null;
+}
+
 const MIME_TO_EXT: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",

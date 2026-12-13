@@ -17,6 +17,11 @@ import {
 import { PremiumEditor } from "@/components/admin/PremiumEditor";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { deleteAdminStorageImage } from "@/lib/storage-client";
+import {
+    FEATURED_POST_ASPECT_RATIO,
+    FEATURED_POST_MIN_HEIGHT,
+    FEATURED_POST_MIN_WIDTH,
+} from "@/lib/upload-validation";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { shareToSocialMedia } from "@/lib/n8n";
 import { Switch } from "@/components/ui/switch";
@@ -311,7 +316,12 @@ export default function NoticiasAdminPage() {
                                             defaultValue={editingPost?.image_url || ""}
                                             folder="noticias"
                                             label="Imagem de Capa"
+                                            hint="Mínimo 1200×630 px (proporção 1,91:1). Imagens maiores em outra proporção são ajustadas automaticamente para 1,91:1."
                                             placeholder="https://exemplo.com/capa-noticia.jpg"
+                                            minWidth={FEATURED_POST_MIN_WIDTH}
+                                            minHeight={FEATURED_POST_MIN_HEIGHT}
+                                            targetAspectRatio={FEATURED_POST_ASPECT_RATIO}
+                                            autoCropToAspect
                                             required
                                             compact
                                         />

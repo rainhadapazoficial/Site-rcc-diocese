@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import {
+    ImageDimensionRules,
     parseSupabaseStorageUrl,
     StorageFolder,
     validateImageUpload,
@@ -23,7 +24,8 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 
 export async function uploadAdminImage(
     file: File,
-    folder: StorageFolder
+    folder: StorageFolder,
+    dimensionRules?: ImageDimensionRules
 ): Promise<string> {
     // 1. Fast client-side check before sending over network
     validateImageUpload(file, folder);
@@ -32,6 +34,19 @@ export async function uploadAdminImage(
     const formData = new FormData();
     formData.append("file", file);
     formData.append("folder", folder);
+
+    if (dimensionRules?.minWidth) {
+        formData.append("minWidth", String(dimensionRules.minWidth));
+    }
+    if (dimensionRules?.minHeight) {
+        formData.append("minHeight", String(dimensionRules.minHeight));
+    }
+    if (dimensionRules?.aspectRatio) {
+        formData.append("aspectRatio", String(dimensionRules.aspectRatio));
+    }
+    if (dimensionRules?.aspectTolerance) {
+        formData.append("aspectTolerance", String(dimensionRules.aspectTolerance));
+    }
 
     const res = await fetch("/api/admin/upload", {
         method: "POST",

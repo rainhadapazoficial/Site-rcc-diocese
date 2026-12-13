@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_OG_IMAGE,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,24 +19,38 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
-    default: "RCC Diocese de Sinop",
-    template: "%s | RCC Diocese de Sinop"
+    default: SITE_NAME,
+    template: `%s | ${SITE_NAME}`,
   },
-  description: "Portal oficial da Renovação Carismática Católica na Diocese de Sinop/MT. Encontre Grupos de Oração, missas e eventos religiosos em Mato Grosso.",
+  description: DEFAULT_DESCRIPTION,
   keywords: ["RCC Mato Grosso", "Igreja Católica Sinop", "Grupo de Oração MT", "Renovação Carismática Católica", "Missa hoje Sinop"],
+  alternates: {
+    canonical: SITE_URL,
+    types: {
+      "application/rss+xml": `${SITE_URL}/rss.xml`,
+    },
+  },
   openGraph: {
-    title: "RCC Diocese de Sinop",
+    title: SITE_NAME,
     description: "Um encontro de amor com o Espírito Santo na Diocese de Sinop.",
-    url: "https://site-rcc-diocese.vercel.app/",
-    siteName: "RCC Diocese de Sinop",
+    url: SITE_URL,
+    siteName: SITE_NAME,
     locale: "pt_BR",
     type: "website",
+    images: [DEFAULT_OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_NAME,
+    description: "Um encontro de amor com o Espírito Santo na Diocese de Sinop.",
+    images: [DEFAULT_OG_IMAGE.url],
   },
   robots: {
     index: true,
     follow: true,
-  }
+  },
 };
 
 export default function RootLayout({
@@ -47,9 +67,9 @@ export default function RootLayout({
             __html: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "Organization",
-              "name": "RCC Diocese de Sinop",
-              "url": "https://site-rcc-diocese.vercel.app/",
-              "logo": "https://site-rcc-diocese.vercel.app/logo-diocese.png",
+              "name": SITE_NAME,
+              "url": `${SITE_URL}/`,
+              "logo": `${SITE_URL}/logo-diocese.png`,
               "contactPoint": {
                 "@type": "ContactPoint",
                 "telephone": "+5566992324636",

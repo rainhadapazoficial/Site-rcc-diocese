@@ -5,6 +5,8 @@ import { Calendar, MapPin, Clock, ArrowLeft, Share2, Info, ExternalLink } from "
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo";
 
 export const revalidate = 60;
 
@@ -32,6 +34,29 @@ async function getEvent(id: string) {
 
     if (error || !data) return null;
     return data;
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+    const { id } = await params;
+    const event = await getEvent(id);
+
+    if (!event) {
+        return { title: "Evento não encontrado" };
+    }
+
+    const { cleanDesc } = extractEventLink(event);
+    const plainDesc = cleanDesc
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    return buildPageMetadata({
+        title: event.title,
+        description:
+            plainDesc.slice(0, 160) ||
+            `Confira os detalhes do evento ${event.title} na RCC Diocese de Sinop.`,
+        path: `/eventos/${id}`,
+    });
 }
 
 export default async function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {

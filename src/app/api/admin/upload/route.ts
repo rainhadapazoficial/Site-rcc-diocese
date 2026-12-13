@@ -4,7 +4,13 @@ import {
     ALLOWED_STORAGE_BUCKETS,
     DEFAULT_STORAGE_BUCKET,
     detectImageMimeFromMagicBytes,
+    extractImageDimensionsFromBytes,
+    FEATURED_POST_ASPECT_RATIO,
+    FEATURED_POST_ASPECT_TOLERANCE,
+    FEATURED_POST_MIN_HEIGHT,
+    FEATURED_POST_MIN_WIDTH,
     parseSupabaseStorageUrl,
+    validateImageDimensions,
     validateImageUpload,
 } from "@/lib/upload-validation";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -127,6 +133,63 @@ export async function POST(request: Request) {
             );
         }
 
+        // 2.5. Validate image dimensions when required (e.g. featured blog post images in "noticias")
+        const parsedDims = extractImageDimensionsFromBytes(bytes, realMime);
+        const rawMinWidth = Number(formData.get("minWidth") || 0);
+        const rawMinHeight = Number(formData.get("minHeight") || 0);
+        const rawAspectRatio = Number(formData.get("aspectRatio") || 0);
+        const rawAspectTolerance = Number(formData.get("aspectTolerance") || 0);
+
+        const isFeaturedPostImage = normalizedFolder === "noticias";
+        const effectiveMinWidth = isFeaturedPostImage
+            ? Math.max(FEATURED_POST_MIN_WIDTH, rawMinWidth || 0)
+            : rawMinWidth > 0
+              ? rawMinWidth
+              : undefined;
+        const effectiveMinHeight = isFeaturedPostImage
+            ? Math.max(FEATURED_POST_MIN_HEIGHT, rawMinHeight || 0)
+            : rawMinHeight > 0
+              ? rawMinHeight
+              : undefined;
+        const effectiveAspectRatio = isFeaturedPostImage
+            ? rawAspectRatio > 0
+                ? rawAspectRatio
+                : FEATURED_POST_ASPECT_RATIO
+            : rawAspectRatio > 0
+              ? rawAspectRatio
+              : undefined;
+        const effectiveAspectTolerance =
+            rawAspectTolerance > 0 ? rawAspectTolerance : FEATURED_POST_ASPECT_TOLERANCE;
+
+        if (effectiveMinWidth || effectiveMinHeight || effectiveAspectRatio) {
+            if (!parsedDims) {
+                return NextResponse.json(
+                    {
+                        error: "Não foi possível verificar as dimensões da imagem. Envie um arquivo JPG, PNG ou WebP válido com no mínimo 1200×630 px (proporção 1,91:1).",
+                    },
+                    { status: 400 }
+                );
+            }
+
+            const dimCheck = validateImageDimensions(parsedDims.width, parsedDims.height, {
+                minWidth: effectiveMinWidth,
+                minHeight: effectiveMinHeight,
+                aspectRatio: effectiveAspectRatio,
+                aspectTolerance: effectiveAspectTolerance,
+            });
+
+            if (!dimCheck.valid) {
+                return NextResponse.json(
+                    {
+                        error: dimCheck.error,
+                        width: parsedDims.width,
+                        height: parsedDims.height,
+                    },
+                    { status: 400 }
+                );
+            }
+        }
+
         // 3. Upload to Supabase Storage using the authenticated user's session
         const { error: uploadError } = await auth.supabase.storage
             .from(bucket)
@@ -150,6 +213,7 @@ export async function POST(request: Request) {
             path: filePath,
             bucket,
             folder: normalizedFolder,
+            ...(parsedDims ? { width: parsedDims.width, height: parsedDims.height } : {}),
         });
     } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Erro ao processar upload de imagem.";
