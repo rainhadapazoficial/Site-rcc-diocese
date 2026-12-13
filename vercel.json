@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/cron/sync-rcc",
-      "schedule": "0 * * * *"
+      "schedule": "0 12 * * *"
     }
   ]
 }

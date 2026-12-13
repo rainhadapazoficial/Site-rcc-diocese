@@ -1,7 +1,9 @@
-name: Sincronização Manual de Notícias RCC Brasil
+name: Sincronização Horária de Notícias RCC Brasil
 
 on:
-  workflow_dispatch:      # O agendamento automático de hora em hora agora roda via Vercel Cron (/api/cron/sync-rcc)
+  schedule:
+    - cron: '0 * * * *'     # De hora em hora (minuto 00)
+  workflow_dispatch:        # Permite rodar manualmente pelo painel do GitHub
 
 permissions:
   contents: read
@@ -9,10 +11,13 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout Código
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
