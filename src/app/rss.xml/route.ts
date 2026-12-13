@@ -41,25 +41,35 @@ function stripHtml(html: string): string {
 }
 
 function parsePostDate(dateStr?: string | null, createdAt?: string | null): Date {
+    const createdDate = createdAt ? new Date(createdAt.trim()) : null;
+    const isCreatedValid = Boolean(createdDate && !Number.isNaN(createdDate.getTime()));
+
     if (dateStr) {
         const trimmed = dateStr.trim();
         if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-            // 16:00 UTC = 12:00 Horário de Mato Grosso (UTC-4)
+            // Preserve exact original publication time when created_at falls on the same date
+            if (isCreatedValid && createdDate!.toISOString().startsWith(trimmed)) {
+                return createdDate!;
+            }
+            // Fallback: 16:00 UTC = 12:00 Horário de Mato Grosso (UTC-4)
             const d = new Date(`${trimmed}T16:00:00.000Z`);
             if (!Number.isNaN(d.getTime())) return d;
         }
         if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
             const [day, month, year] = trimmed.split("/");
-            const d = new Date(`${year}-${month}-${day}T16:00:00.000Z`);
+            const isoDay = `${year}-${month}-${day}`;
+            if (isCreatedValid && createdDate!.toISOString().startsWith(isoDay)) {
+                return createdDate!;
+            }
+            const d = new Date(`${isoDay}T16:00:00.000Z`);
             if (!Number.isNaN(d.getTime())) return d;
         }
         const parsed = new Date(trimmed);
         if (!Number.isNaN(parsed.getTime())) return parsed;
     }
 
-    if (createdAt) {
-        const parsed = new Date(createdAt);
-        if (!Number.isNaN(parsed.getTime())) return parsed;
+    if (isCreatedValid) {
+        return createdDate!;
     }
 
     return new Date();
@@ -93,6 +103,7 @@ export async function GET() {
             .from("posts")
             .select("id, title, slug, excerpt, content, image_url, category, author, date, created_at")
             .order("date", { ascending: false })
+            .order("created_at", { ascending: false })
             .order("id", { ascending: false })
             .limit(30);
 

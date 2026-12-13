@@ -1,10 +1,10 @@
-name: Sincronização Diária de Notícias
+name: Sincronização Manual de Notícias RCC Brasil
 
 on:
-  schedule:
-    - cron: '0 12 * * *'    # 08:00 Sinop (UTC-4)
-    - cron: '0 19 * * *'    # 15:00 Sinop (UTC-4)
-  workflow_dispatch:      # Permite rodar manualmente pelo painel do GitHub
+  workflow_dispatch:      # O agendamento automático de hora em hora agora roda via Vercel Cron (/api/cron/sync-rcc)
+
+permissions:
+  contents: read
 
 jobs:
   sync:
@@ -27,4 +27,4 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: npx tsx scripts/sync-rcc.ts
+        run: npx -y tsx scripts/sync-rcc.ts
