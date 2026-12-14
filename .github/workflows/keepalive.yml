@@ -1,0 +1,46 @@
+name: Keepalive GitHub Actions
+
+on:
+  schedule:
+    - cron: '0 6 1,15 * *'  # Dias 1 e 15 de cada mês às 06:00 UTC (02:00 Sinop)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout Código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Garantir workflow cron-sync ativo e evitar pausa por 60 dias de inatividade
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # 1. Garante via GitHub API que o workflow cron-sync.yml permaneça ativo
+          gh api --method PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/cron-sync.yml/enable" || true
+
+          # 2. Se o último commit tiver mais de 45 dias, registra um commit vazio para reiniciar o contador de 60 dias
+          LAST_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date +%s)
+          DAYS_SINCE=$(( (NOW_TS - LAST_COMMIT_TS) / 86400 ))
+          echo "Último commit há ${DAYS_SINCE} dia(s)."
+
+          if [ "$DAYS_SINCE" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore(keepalive): manter agendamentos do GitHub Actions ativos"
+            git push origin HEAD
+            echo "✅ Commit keepalive enviado para evitar desativação por inatividade (60 dias)."
+          else
+            echo "✅ Repositório teve atividade recente (${DAYS_SINCE} dias); nenhum commit vazio necessário."
+          fi
